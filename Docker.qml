@@ -152,7 +152,6 @@ PluginComponent {
         onTriggered: if (!statsProc.running) statsProc.running = true
     }
 
-    pillClickAction: () => root.triggerPopout()
     popoutWidth: 460
     conditionVisible: !(hideWhenIdle && runningCount === 0)
 
