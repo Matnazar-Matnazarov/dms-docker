@@ -1,0 +1,16 @@
+[package]
+name = "dms-docker"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Docker Engine helper for the DMS Docker widget: snapshots, live events, stats and actions over the unix socket"
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -1,0 +1,14 @@
+{
+    "id": "dmsDocker",
+    "name": "Docker",
+    "description": "Docker containers and compose projects in the bar: live state over the engine socket, per-container CPU and memory, start/stop/restart/pause, logs and shell.",
+    "version": "1.0.0",
+    "author": "Matnazar Matnazarov",
+    "license": "MIT",
+    "icon": "deployed_code",
+    "type": "widget",
+    "component": "./Docker.qml",
+    "settings": "./DockerSettings.qml",
+    "permissions": ["settings_read", "settings_write", "process"],
+    "requires_dms": ">=2.1.0"
+}
