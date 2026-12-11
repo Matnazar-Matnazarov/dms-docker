@@ -31,6 +31,13 @@ PluginComponent {
     readonly property int unhealthyCount: containers.filter(c => c.health === "unhealthy").length
     readonly property var visibleContainers: showStopped ? containers : containers.filter(c => c.state === "running" || c.state === "paused")
 
+    // The panel shows one view at a time: compose projects, or standalone containers.
+    property string view: ""
+    readonly property int projectCount: Object.keys(containers.reduce((m, c) => { if (c.project) m[c.project] = 1; return m; }, {})).length
+    readonly property int looseCount: containers.filter(c => !c.project).length
+    readonly property string effectiveView: view || (projectCount > 0 ? "projects" : "containers")
+    readonly property var shownGroups: groups.filter(g => groupByProject ? (effectiveView === "projects") === (g.project !== "") : true)
+
     // Groups: compose projects first (by name), then standalone containers.
     readonly property var groups: {
         const byProject = {};
@@ -77,8 +84,16 @@ PluginComponent {
         Quickshell.execDetached([terminal, "-e"].concat(args));
         root.closePopout();
     }
-    function logs(c) { inTerminal(["docker", "logs", "-f", "--tail", "300", c.name]); }
-    function shell(c) { inTerminal(["docker", "exec", "-it", c.name, "sh", "-c", "command -v bash >/dev/null && exec bash || exec sh"]); }
+    // Logs: a stopped container's log ends at once, so it opens in `less` (search, scroll);
+    // a running one is followed live. Either way the terminal waits instead of vanishing.
+    readonly property string logsScript: 'n="$1"; s="$2"; '
+        + 'if [ "$s" = running ]; then docker logs -f -t --tail 500 "$n" 2>&1; '
+        + 'else docker logs -t --tail 5000 "$n" 2>&1 | less -R +G; fi; '
+        + 'rc=$?; printf "\n[%s] exit %s. Press Enter to close." "$n" "$rc"; read _'
+    readonly property string shellScript: 'docker exec -it "$1" sh -c "command -v bash >/dev/null && exec bash || exec sh" '
+        + '|| { printf "\nCould not open a shell in %s. Press Enter to close." "$1"; read _; }'
+    function logs(c) { inTerminal(["sh", "-c", logsScript, "dms-docker-logs", c.name, c.state]); }
+    function shell(c) { inTerminal(["sh", "-c", shellScript, "dms-docker-shell", c.name]); }
     function compose(group, verb) {
         const c = group.items[0];
         if (!c?.workdir) return;
@@ -208,6 +223,19 @@ PluginComponent {
                     anchors.horizontalCenter: parent.horizontalCenter
                 }
 
+                DButtonGroup {
+                    visible: root.groupByProject && root.projectCount > 0 && root.looseCount > 0
+                    width: parent.width
+                    checkEnabled: false
+                    arrowKeysSelect: false
+                    model: [
+                        { text: "Projects · " + root.projectCount, icon: "stacks" },
+                        { text: "Containers · " + root.looseCount, icon: "deployed_code" }
+                    ]
+                    currentIndex: root.effectiveView === "projects" ? 0 : 1
+                    onSelectionChanged: (index, selected) => { if (selected) root.view = index === 0 ? "projects" : "containers"; }
+                }
+
                 DFlickable {
                     width: parent.width
                     height: Math.min(contentHeight, 520)
@@ -220,7 +248,7 @@ PluginComponent {
                         spacing: Theme.spacingS
 
                         Repeater {
-                            model: root.groups
+                            model: root.shownGroups
                             delegate: StyledRect {
                                 id: groupCard
                                 required property var modelData
