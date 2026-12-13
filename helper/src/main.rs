@@ -16,6 +16,17 @@ use std::{env, process, thread};
 
 const API: &str = "/v1.41";
 
+/// Events that change what the widget shows. Without a filter every healthcheck sends
+/// `exec_create`, `exec_start` and `exec_die`, and each one would rebuild the panel.
+const EVENTS: [&str; 11] = ["create", "destroy", "die", "health_status", "oom", "pause", "rename", "restart", "start", "stop", "unpause"];
+
+/// `/events` with the filters as URL-encoded JSON.
+fn events_path() -> String {
+    let filters = json!({ "type": ["container"], "event": EVENTS }).to_string();
+    let encoded: String = filters.bytes().map(|b| if b.is_ascii_alphanumeric() || b == b'_' { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    format!("/events?filters={encoded}")
+}
+
 fn socket_path() -> String {
     match env::var("DOCKER_HOST") {
         Ok(h) if h.starts_with("unix://") => h.trim_start_matches("unix://").to_string(),
@@ -149,7 +160,7 @@ fn print_line(v: &Value) {
 /// Stream container events; send a tick on every chunk. Returns when the stream ends.
 fn follow_events(tx: &mpsc::Sender<()>) -> Result<(), String> {
     let mut s = connect(None)?;
-    write_request(&mut s, "GET", "/events?filters=%7B%22type%22%3A%5B%22container%22%5D%7D")?;
+    write_request(&mut s, "GET", &events_path())?;
     let mut buf = [0u8; 8192];
     let mut header_done = false;
     loop {
@@ -339,6 +350,13 @@ mod tests {
         assert!((cpu_percent(&st) - 80.0).abs() < 1e-9);
         assert_eq!(mem_used(&st), 700);
         assert_eq!(cpu_percent(&json!({})), 0.0);
+    }
+
+    #[test]
+    fn event_filter_is_encoded_and_skips_exec_noise() {
+        let p = events_path();
+        assert!(p.starts_with("/events?filters=%7B%22") && p.contains("health_status") && !p.contains("exec"));
+        assert!(!p.contains(['"', '{', ' ']));
     }
 
     #[test]
