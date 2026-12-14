@@ -120,6 +120,9 @@ PluginComponent {
             function step() { if (--pending === 0) done(code, err); }
             stderr: StdioCollector { onStreamFinished: { proc.err = text; proc.step(); } }
             onExited: c => { proc.code = c; proc.step(); }
+            property bool launched: false
+            onStarted: launched = true
+            onRunningChanged: if (!running && !launched) done(127, proc.command[0] + " not found")
         }
     }
 
@@ -140,8 +143,20 @@ PluginComponent {
         }
         onExited: code => {
             root.ok = false;
-            root.error = code === 127 ? "dms-docker helper not installed" : "Docker helper stopped";
+            root.error = "Docker helper stopped";
             restartWatcher.restart();
+        }
+        // A missing program reports no exit, only that it is not running.
+        property bool launched: false
+        onStarted: launched = true
+        onRunningChanged: {
+            if (running) return;
+            if (!launched) {
+                root.ok = false;
+                root.error = "dms-docker helper not installed: run install.sh";
+                restartWatcher.restart();
+            }
+            launched = false;
         }
     }
     Timer {
