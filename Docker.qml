@@ -127,19 +127,27 @@ PluginComponent {
     }
 
     // ── Live snapshot stream ──
+    function apply(line) {
+        try {
+            const d = JSON.parse(line);
+            root.ok = d.ok;
+            root.error = d.error || "";
+            if (d.ok) root.containers = d.containers;
+        } catch (e) {}
+    }
+    // Texts such as "Up 2 minutes" age without any event: read them again when the panel opens.
+    Process {
+        id: snapshotProc
+        command: [root.helper, "snapshot"]
+        stdout: StdioCollector { onStreamFinished: root.apply(text.trim()) }
+    }
+
     Process {
         id: watcher
         command: [root.helper, "watch"]
         running: true
         stdout: SplitParser {
-            onRead: line => {
-                try {
-                    const d = JSON.parse(line);
-                    root.ok = d.ok;
-                    root.error = d.error || "";
-                    if (d.ok) root.containers = d.containers;
-                } catch (e) {}
-            }
+            onRead: line => root.apply(line)
         }
         onExited: code => {
             root.ok = false;
@@ -167,6 +175,7 @@ PluginComponent {
 
     // ── Stats while the panel is open ──
     property bool popoutOpen: false
+    onPopoutOpenChanged: if (popoutOpen) snapshotProc.running = true
     Process {
         id: statsProc
         command: [root.helper, "stats"]
